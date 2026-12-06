@@ -44,20 +44,60 @@ public class Application : OpsExtensibilityApplication
     private void ReadDataExtension()
     {
         int wksid = OpsContext.WorkstationID;
-        string nomecolip = "CashMatic_ipaddrress";
-        string nomecoluser = "CashMatic_user";
-        string nomecolpwd = "CashMatic_pwd";
-        string nomepayment = "CashMatic_payment_number";
-        string nomecultureinfo = "CashMatic_culture_requested_amount";
-        string table = "Workstation";
+        const string table = "Workstation";
+
+        // Verifica che il nome corrisponda esattamente a quello configurato in EMC
+        const string colIp = "CashMatic_ipaddress";
+        const string colUser = "CashMatic_user";
+        const string colPwd = "CashMatic_pwd";
+        const string colPayment = "CashMatic_payment_number";
+        const string colCultureInfo = "CashMatic_culture_requested_amount";
+
         string[] campi = DataStore.ReadExtensionDataValues(table);
-        if (campi.Contains(nomecolip) && !string.IsNullOrWhiteSpace(nomecolip)) settings.IpAddress = DataStore.ReadExtensionDataValue(table, nomecolip, wksid);
-        if (campi.Contains(nomecoluser) && !string.IsNullOrWhiteSpace(nomecoluser)) settings.Username = DataStore.ReadExtensionDataValue(table, nomecoluser, wksid);
-        if (campi.Contains(nomepayment) && !string.IsNullOrWhiteSpace(nomepayment)) settings.PaymentNumber = int.Parse(DataStore.ReadExtensionDataValue(table, nomepayment, wksid));
-        if (campi.Contains(nomecolpwd) && !string.IsNullOrWhiteSpace(nomecolpwd)) settings.Password = DataStore.ReadExtensionDataValue(table, nomecolpwd, wksid);
-        if (campi.Contains(nomecultureinfo) && !string.IsNullOrWhiteSpace(nomecultureinfo)) settings.CultureRequestedAmount = DataStore.ReadExtensionDataValue(table, nomecultureinfo, wksid);
+        if (campi == null || campi.Length == 0)
+        {
+            return;
+        }
+
+        bool HasColumn(string columnName) =>
+            campi.Contains(columnName, StringComparer.OrdinalIgnoreCase);
+
+        string TryRead(string columnName) =>
+            HasColumn(columnName)
+                ? DataStore.ReadExtensionDataValue(table, columnName, wksid)
+                : null;
+
+        string ip = TryRead(colIp);
+        if (!string.IsNullOrWhiteSpace(ip))
+        {
+            settings.IpAddress = ip.Trim();
+        }
+
+        string user = TryRead(colUser);
+        if (!string.IsNullOrWhiteSpace(user))
+        {
+            settings.Username = user;
+        }
+
+        string pwd = TryRead(colPwd);
+        if (!string.IsNullOrWhiteSpace(pwd))
+        {
+            settings.Password = pwd;
+        }
+
+        string paymentRaw = TryRead(colPayment);
+        if (!string.IsNullOrWhiteSpace(paymentRaw) && int.TryParse(paymentRaw.Trim(), out int paymentNumber))
+        {
+            settings.PaymentNumber = paymentNumber;
+        }
+
+        string cultureInfo = TryRead(colCultureInfo);
+        if (!string.IsNullOrWhiteSpace(cultureInfo))
+        {
+            settings.CultureRequestedAmount = cultureInfo.Trim();
+        }
     }
-    
+
     private int CheckPaymentNumber(object paymethod)
     {
         if (paymethod != null && int.TryParse(paymethod.ToString(), out int paymentnumber))
