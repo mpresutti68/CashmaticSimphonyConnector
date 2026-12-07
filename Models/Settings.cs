@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 #nullable disable
 namespace CashmaticSimphonyConnector.Models;
@@ -31,82 +30,48 @@ internal class Settings
 
   public void Parse(string settings)
   {
-    string[] source = settings.Split(new string[1]
+    if (string.IsNullOrWhiteSpace(settings))
+      return;
+
+    var map = ParseKeyValues(settings);
+
+    if (map.TryGetValue("username", out string username))
+      this.Username = username;
+    if (map.TryGetValue("password", out string password))
+      this.Password = password;
+    if (map.TryGetValue("ip_address", out string ipAddress))
+      this.IpAddress = ipAddress.Trim();
+    if (map.TryGetValue("payment_number", out string paymentRaw) && int.TryParse(paymentRaw.Trim(), out int paymentNumber))
+      this.PaymentNumber = paymentNumber;
+    if (map.TryGetValue("rounding_point", out string roundingRaw) && int.TryParse(roundingRaw.Trim(), out int roundingPoint))
+      this.RoundingPoint = roundingPoint;
+    if (map.TryGetValue("culture_requested_amount", out string cultureReq))
+      this.CultureRequestedAmount = cultureReq.Trim();
+    if (map.TryGetValue("culture_inserted_amount", out string cultureIns))
+      this.CultureInsertedAmount = cultureIns.Trim();
+    if (map.TryGetValue("test", out string testRaw))
+      this.Test = testRaw.Trim() == "1";
+  }
+
+  private static Dictionary<string, string> ParseKeyValues(string content)
+  {
+    var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    string[] lines = content.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+    foreach (string rawLine in lines)
     {
-      Environment.NewLine
-    }, StringSplitOptions.None);
-    string str1 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("username")));
-    string str2;
-    if (str1 == null)
-      str2 = (string) null;
-    else
-      str2 = ((IEnumerable<string>) str1.Split('=')).Last<string>();
-    if (str2 == null)
-      str2 = string.Empty;
-    this.Username = str2;
-    string str3 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("password")));
-    string str4;
-    if (str3 == null)
-      str4 = (string) null;
-    else
-      str4 = ((IEnumerable<string>) str3.Split('=')).Last<string>();
-    if (str4 == null)
-      str4 = string.Empty;
-    this.Password = str4;
-    string str5 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("ip_address")));
-    string str6;
-    if (str5 == null)
-      str6 = (string) null;
-    else
-      str6 = ((IEnumerable<string>) str5.Split('=')).Last<string>();
-    if (str6 == null)
-      str6 = string.Empty;
-    this.IpAddress = str6;
-    string str7 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("payment_number")));
-    string s1;
-    if (str7 == null)
-      s1 = (string) null;
-    else
-      s1 = ((IEnumerable<string>) str7.Split('=')).Last<string>();
-    int num1 =0 ;
-    ref int local1 = ref num1;
-    if (int.TryParse(s1, out local1))
-      this.PaymentNumber = num1;
-    string str8 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("rounding_point")));
-    string s2;
-    if (str8 == null)
-      s2 = (string) null;
-    else
-      s2 = ((IEnumerable<string>) str8.Split('=')).Last<string>();
-    int num2 = 0;
-    ref int local2 = ref num2;
-    if (int.TryParse(s2, out local2))
-      this.RoundingPoint = num2;
-    string str9 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("culture_requested_amount")));
-    string str10;
-    if (str9 == null)
-      str10 = (string) null;
-    else
-      str10 = ((IEnumerable<string>) str9.Split('=')).Last<string>().Trim();
-    if (str10 == null)
-      str10 = string.Empty;
-    this.CultureRequestedAmount = str10;
-    string str11 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.Contains("culture_inserted_amount")));
-    string str12;
-    if (str11 == null)
-      str12 = (string) null;
-    else
-      str12 = ((IEnumerable<string>) str11.Split('=')).Last<string>().Trim();
-    if (str12 == null)
-      str12 = string.Empty;
-    this.CultureInsertedAmount = str12;
-    string str13 = ((IEnumerable<string>)source).FirstOrDefault<string>((Func<string, bool>)(x => x.Contains("test")));
-    string str14;
-    if (str13 == null)
-        str14 = (string)null;
-    else
-        str14 = ((IEnumerable<string>)str13.Split('=')).Last<string>();
-        if (str14 != null)
-            this.Test = (str14 == "1");
+      string line = rawLine.Trim();
+      if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";"))
+        continue;
+
+      int sepIndex = line.IndexOf('=');
+      if (sepIndex <= 0)
+        continue;
+
+      string key = line.Substring(0, sepIndex).Trim();
+      string value = line.Substring(sepIndex + 1);
+      if (!result.ContainsKey(key))
+        result[key] = value;
     }
+    return result;
+  }
 }

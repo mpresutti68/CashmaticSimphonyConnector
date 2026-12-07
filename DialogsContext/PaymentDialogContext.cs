@@ -13,14 +13,14 @@ using System.Threading;
 #nullable disable
 namespace CashmaticSimphonyConnector.DialogsContext;
 
-internal class PaymentDialogContext
+internal class PaymentDialogContext : IDisposable
 {
-  private bool _CloseWindow;
+  private volatile bool _CloseWindow;
   private int SafeExitCnt;
   private readonly CashmaticApi api;
   private readonly ExtensibilityAppLogger logger;
   private readonly Thread bgUiThread;
-  private readonly string dialogLanguage;
+  private readonly CancellationTokenSource cts = new CancellationTokenSource();
   private readonly Translations translations;
 
   public int Requested { get; set; }
@@ -39,7 +39,8 @@ internal class PaymentDialogContext
     set
     {
       this._CloseWindow = value;
-      this.bgUiThread.Abort();
+      if (value)
+        this.cts.Cancel();
     }
   }
 
@@ -59,9 +60,11 @@ internal class PaymentDialogContext
   {
     this.api = api;
     this.logger = logger;
-    this.dialogLanguage = string.IsNullOrWhiteSpace(this.dialogLanguage) ? "en" : this.dialogLanguage;
     this.translations = translations;
-    this.bgUiThread = new Thread(new ThreadStart(this.BgUiThreadSrc));
+    this.bgUiThread = new Thread(this.BgUiThreadSrc)
+    {
+      IsBackground = true
+    };
     this.bgUiThread.Start();
   }
 
@@ -101,7 +104,7 @@ internal class PaymentDialogContext
     }
     catch (Exception ex)
     {
-      this.logger.Log((ELogLevel) (-3), $"Payment dialog context {ex}");
+      this.logger.Log((ELogLevel)(-3), $"Payment dialog context {ex}");
     }
   }
 
@@ -115,7 +118,7 @@ internal class PaymentDialogContext
 
   public void BtnNotDispensedOkClick()
   {
-    this.logger.Log((ELogLevel) (-1), "Payment dialog: Not dispensed OK pressed");
+    this.logger.Log((ELogLevel)(-1), "Payment dialog: Not dispensed OK pressed");
     this.CloseWindow = true;
   }
 
@@ -127,40 +130,45 @@ internal class PaymentDialogContext
 
   private void BgUiThreadSrc()
   {
-    try
+    CancellationToken token = this.cts.Token;
+    while (!token.IsCancellationRequested)
     {
-      while (true)
+      try
       {
-        try
+        Transaction transaction = this.api.ActiveTransaction();
+        if (transaction.Operation == "idle")
         {
-          Transaction transaction = this.api.ActiveTransaction();
-          if (transaction.Operation == "idle")
-          {
-            this.TransactionDetails = this.api.LastTransaction();
-            this.Requested = this.TransactionDetails.Requested;
-            this.Inserted = this.TransactionDetails.Inserted;
-            this.Dispensed = this.TransactionDetails.Dispensed;
-            this.NotDispensed = this.TransactionDetails.NotDispensed;
-            break;
-          }
-          this.Requested = transaction.Requested;
-          this.Inserted = transaction.Inserted;
-          this.Dispensed = transaction.Dispensed;
-          this.NotDispensed = transaction.NotDispensed;
-          this.Currency = transaction.Currency;
+          this.TransactionDetails = this.api.LastTransaction();
+          this.Requested = this.TransactionDetails.Requested;
+          this.Inserted = this.TransactionDetails.Inserted;
+          this.Dispensed = this.TransactionDetails.Dispensed;
+          this.NotDispensed = this.TransactionDetails.NotDispensed;
+          break;
         }
-        catch (Exception ex)
-        {
-          this.logger.Log((ELogLevel) (-3), $"Payment dialog background ui thread: {ex}");
-        }
-        Thread.Sleep(200);
+        this.Requested = transaction.Requested;
+        this.Inserted = transaction.Inserted;
+        this.Dispensed = transaction.Dispensed;
+        this.NotDispensed = transaction.NotDispensed;
+        this.Currency = transaction.Currency;
       }
-      if (this.NotDispensed != 0)
-        return;
+      catch (Exception ex)
+      {
+        this.logger.Log((ELogLevel)(-3), $"Payment dialog background ui thread: {ex}");
+      }
+
+      if (token.WaitHandle.WaitOne(200))
+        break;
+    }
+
+    if (!token.IsCancellationRequested && this.NotDispensed == 0)
       this.CloseWindow = true;
-    }
-    catch (ThreadAbortException ex)
-    {
-    }
+  }
+
+  public void Dispose()
+  {
+    this.cts.Cancel();
+    if (Thread.CurrentThread != this.bgUiThread && this.bgUiThread.IsAlive)
+      this.bgUiThread.Join(500);
+    this.cts.Dispose();
   }
 }

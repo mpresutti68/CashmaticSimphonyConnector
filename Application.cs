@@ -9,7 +9,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Remoting.Messaging;
 using CashmaticSimphonyConnector.DialogsContext;
 using CashmaticSimphonyConnector.Models;
 using CashmaticSimphonyConnector.Source;
@@ -17,7 +16,6 @@ using Micros.Ops;
 using Micros.Ops.Extensibility;
 using Micros.PosCore.Extensibility;
 using Micros.PosCore.Extensibility.UserInterface;
-using static System.Collections.Specialized.BitVector32;
 
 #nullable disable
 namespace CashmaticSimphonyConnector;
@@ -132,19 +130,19 @@ public class Application : OpsExtensibilityApplication
             }
             else
             {
-                int amount = (int) (result * 100.0);
+                int amount = (int)Math.Round(result * 100.0, MidpointRounding.AwayFromZero);
                 if (this.settings.RoundingPoint > 0)
                 {
                     int num = amount;
-                    amount = (int) (Math.Round((double) amount / (double) this.settings.RoundingPoint) * (double) this.settings.RoundingPoint);
+                    amount = (int)(Math.Round((double)amount / (double)this.settings.RoundingPoint) * (double)this.settings.RoundingPoint);
                     if (num != amount)
-                        this.Logger.Log((ELogLevel) (-1), $"Payment amount rounded from {num} to {amount}");
+                        this.Logger.Log((ELogLevel)(-1), $"Payment amount rounded from {num} to {amount}");
                 }
                 if (!this.settings.Test)
                 {
                     this.Logger.Log((ELogLevel)(-1), $"Starting payment for {amount}");
                     try
-                    { 
+                    {
                         this.api.StartPayment(amount);
                     }
                     catch (Exception ex)
@@ -153,18 +151,20 @@ public class Application : OpsExtensibilityApplication
                         this.OpsContext.ShowError(ex.Message);
                         return;
                     }
-                    PaymentDialogContext paymentDialogContext = new PaymentDialogContext(ref this.api, this.Logger, this.translations);
-                    ExtensibilityInPlaceHtmlDialogParameters dialogParameters = new ExtensibilityInPlaceHtmlDialogParameters();
-                    dialogParameters.HTML = this.GetHtmlDialogFromResource("PaymentDialog");
-                    ((ExtensibilityHtmlDialogParameters)dialogParameters).Context = (object)paymentDialogContext;
-                    this.OpsContext.ShowExtensibilityHtmlDialog((ExtensibilityHtmlDialogParameters)dialogParameters);
-                    if (paymentDialogContext.TransactionDetails == null)
+                    using (PaymentDialogContext paymentDialogContext = new PaymentDialogContext(ref this.api, this.Logger, this.translations))
                     {
-                        this.OpsContext.ShowError("Transaction window closed forcefully");
-                        return;
+                        ExtensibilityInPlaceHtmlDialogParameters dialogParameters = new ExtensibilityInPlaceHtmlDialogParameters();
+                        dialogParameters.HTML = this.GetHtmlDialogFromResource("PaymentDialog");
+                        ((ExtensibilityHtmlDialogParameters)dialogParameters).Context = (object)paymentDialogContext;
+                        this.OpsContext.ShowExtensibilityHtmlDialog((ExtensibilityHtmlDialogParameters)dialogParameters);
+                        if (paymentDialogContext.TransactionDetails == null)
+                        {
+                            this.OpsContext.ShowError("Transaction window closed forcefully");
+                            return;
+                        }
+                        if (!(paymentDialogContext.TransactionDetails.End == "normal"))
+                            return;
                     }
-                    if (!(paymentDialogContext.TransactionDetails.End == "normal"))
-                        return;
                 }
                 if (paymentNumber !=0)
                 {
@@ -188,7 +188,6 @@ public class Application : OpsExtensibilityApplication
         //string str = ((double)paymentDialogContext.TransactionDetails.Inserted / 100.0).ToString("F2", (IFormatProvider)provider) ?? "";
         string str = ((importo).ToString("F2", (IFormatProvider)provider)) ?? "";
         this.Logger.Log((ELogLevel)(-1), "Closed payment with " + str);
-        new OpsChangeDueRequest().AmountTendered = str;
         this.OpsContext.ProcessCommand(new OpsCommand()
         {
             Command = (OpsCommandType)2008,
@@ -202,18 +201,20 @@ public class Application : OpsExtensibilityApplication
     try
     {
       object container = this.OpsContext.Container;
-      if (container != null)
-      {
-        string fullName = container.GetType().FullName;
-      }
       string str = container?.GetType().GetProperty("Language")?.GetValue(container)?.ToString();
       this.Logger.LogAlways("Language: " + str);
-      return str.Split('-')[0].ToString() ?? "en";
+      return str?.Split('-')[0] ?? "en";
     }
     catch
     {
       return "en";
     }
+  }
+
+  public override void Destroy()
+  {
+    this.api?.Dispose();
+    base.Destroy();
   }
 
   private string GetHtmlDialogFromResource(string dialogName)

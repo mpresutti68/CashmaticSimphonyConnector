@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 #nullable disable
 namespace CashmaticSimphonyConnector.Models;
@@ -27,66 +26,33 @@ internal class Translations
 
   public void Parse(string translations)
   {
-    if (translations == null)
+    if (string.IsNullOrWhiteSpace(translations))
       return;
-    string[] source = translations.Split(new string[1]
+
+    var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    string[] lines = translations.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+    foreach (string rawLine in lines)
     {
-      Environment.NewLine
-    }, StringSplitOptions.None);
-    string str1 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_requested")));
-    string str2;
-    if (str1 == null)
-      str2 = (string) null;
-    else
-      str2 = ((IEnumerable<string>) str1.Split('=')).Last<string>();
-    if (str2 == null)
-      str2 = string.Empty;
-    this.LblRequested = str2;
-    string str3 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_inserted")));
-    string str4;
-    if (str3 == null)
-      str4 = (string) null;
-    else
-      str4 = ((IEnumerable<string>) str3.Split('=')).Last<string>();
-    if (str4 == null)
-      str4 = string.Empty;
-    this.LblInserted = str4;
-    string str5 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_dispensed")));
-    string str6;
-    if (str5 == null)
-      str6 = (string) null;
-    else
-      str6 = ((IEnumerable<string>) str5.Split('=')).Last<string>();
-    if (str6 == null)
-      str6 = string.Empty;
-    this.LblDispensed = str6;
-    string str7 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_not_dispensed")));
-    string str8;
-    if (str7 == null)
-      str8 = (string) null;
-    else
-      str8 = ((IEnumerable<string>) str7.Split('=')).Last<string>();
-    if (str8 == null)
-      str8 = string.Empty;
-    this.LblNotDispensed = str8;
-    string str9 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_cancel")));
-    string str10;
-    if (str9 == null)
-      str10 = (string) null;
-    else
-      str10 = ((IEnumerable<string>) str9.Split('=')).Last<string>();
-    if (str10 == null)
-      str10 = string.Empty;
-    this.LblCancel = str10;
-    string str11 = ((IEnumerable<string>) source).FirstOrDefault<string>((Func<string, bool>) (x => x.StartsWith("lbl_ok")));
-    string str12;
-    if (str11 == null)
-      str12 = (string) null;
-    else
-      str12 = ((IEnumerable<string>) str11.Split('=')).Last<string>();
-    if (str12 == null)
-      str12 = string.Empty;
-    this.LblOk = str12;
+      string line = rawLine.Trim();
+      if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";"))
+        continue;
+
+      int sepIndex = line.IndexOf('=');
+      if (sepIndex <= 0)
+        continue;
+
+      string key = line.Substring(0, sepIndex).Trim();
+      string value = line.Substring(sepIndex + 1);
+      if (!map.ContainsKey(key))
+        map[key] = value;
+    }
+
+    this.LblRequested = map.TryGetValue("lbl_requested", out string req) ? req : string.Empty;
+    this.LblInserted = map.TryGetValue("lbl_inserted", out string ins) ? ins : string.Empty;
+    this.LblDispensed = map.TryGetValue("lbl_dispensed", out string disp) ? disp : string.Empty;
+    this.LblNotDispensed = map.TryGetValue("lbl_not_dispensed", out string notDisp) ? notDisp : string.Empty;
+    this.LblCancel = map.TryGetValue("lbl_cancel", out string cancel) ? cancel : string.Empty;
+    this.LblOk = map.TryGetValue("lbl_ok", out string ok) ? ok : string.Empty;
   }
 
   public void Initialize(string lang)
